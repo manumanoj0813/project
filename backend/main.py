@@ -1,80 +1,88 @@
-from fastapi import FastAPI, UploadFile, File, HTTPException, Depends, status, Request, Form
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
-from fastapi.responses import StreamingResponse, FileResponse
-from datetime import datetime, timedelta
-from typing import List, Optional, Dict
+# 1. Standard library imports
 import json
 import os
 import tempfile
-from pathlib import Path
-from jose import JWTError, jwt
-from passlib.context import CryptContext
-from bson import ObjectId
-from pydantic import BaseModel, Field
 import logging
 import io
 import random
 import smtplib
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import List, Optional, Dict
 from email.mime.text import MIMEText
 
-from voice_analyzer import VoiceAnalyzer
-from enhanced_analyzer import EnhancedAnalyzer
-from export_utils import DataExporter, ChartGenerator
-from pdf_generator import VoiceAnalysisPDFGenerator
-from database import (
-    init_db,
-    create_user,
-    get_user_by_username,
-    get_user_by_email,
-    get_user_by_username_or_email,
-    create_recording,
-    get_user_recordings,
-    create_practice_session,
-    get_user_practice_sessions,
-    update_progress_metrics,
-    get_user_progress,
-    list_users,
-    list_recent_recordings,
-    get_usage_metrics,
-    set_user_otp,
-    clear_user_otp,
-    set_password_reset_token,
-    reset_password_with_token
-)
-from models import (
-    UserDB, RecordingDB, PracticeSessionDB, ProgressMetricsDB,
-    LanguageDetectionResult, VoiceCloningDetectionResult, ExportRequest
-)
+# 2. Third-party imports
+from fastapi import FastAPI, UploadFile, File, HTTPException, Depends, status, Request, Form
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from fastapi.responses import StreamingResponse, FileResponse, JSONResponse
+from jose import JWTError, jwt
+from passlib.context import CryptContext
+from bson import ObjectId
+from pydantic import BaseModel, Field
 
-# Logging
+# 3. Initialize logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# FastAPI App
+# 4. Create FastAPI app
 app = FastAPI()
 
-# CORS Configuration
-# Allow configurable frontend origins; defaults to '*'
-allowed_origins_env = os.getenv("ALLOWED_ORIGINS")
-if allowed_origins_env:
-    origins = [o.strip() for o in allowed_origins_env.split(",") if o.strip()]
-else:
-    origins = ["*"]
+# 5. CORS Configuration
+origins = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:8000",
+    "http://127.0.0.1:8000"
+]
 
+# 6. Add CORS middleware with comprehensive headers
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["Content-Disposition", "Authorization"],
+    expose_headers=["*"],
+    max_age=600,  # 10 minutes
 )
 
-# Add OPTIONS handler for CORS preflight
-@app.options("/{full_path:path}")
-async def options_handler(full_path: str):
-    return {"message": "CORS preflight"}
+# 8. Import application components
+try:
+    from voice_analyzer import VoiceAnalyzer
+    from enhanced_analyzer import EnhancedAnalyzer
+    from export_utils import DataExporter, ChartGenerator
+    from pdf_generator import VoiceAnalysisPDFGenerator
+    from database import (
+        init_db,
+        create_user,
+        get_user_by_username,
+        get_user_by_email,
+        get_user_by_username_or_email,
+        create_recording,
+        get_user_recordings,
+        create_practice_session,
+        get_user_practice_sessions,
+        update_progress_metrics,
+        get_user_progress,
+        list_users,
+        list_recent_recordings,
+        get_usage_metrics,
+        set_user_otp,
+        clear_user_otp,
+        set_password_reset_token,
+        reset_password_with_token
+    )
+    from models import (
+        UserDB, RecordingDB, PracticeSessionDB, ProgressMetricsDB,
+        LanguageDetectionResult, VoiceCloningDetectionResult, ExportRequest
+    )
+    logger.info("All application components imported successfully")
+except ImportError as e:
+    logger.error(f"Error importing application components: {e}")
+    raise
+
+# CORS Configuration is now handled at the top of the file
 
 # JWT Setup
 SECRET_KEY = os.getenv("SECRET_KEY", "your-super-secret-key")
@@ -247,13 +255,38 @@ async def request_register_otp(req: ForgotPasswordRequest):
 
 @app.post("/login", response_model=Token)
 async def login_with_otp(payload: LoginRequest):
-    user = await get_user_by_username(payload.username)
-    if not user or not verify_password(payload.password, user["hashed_password"]):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Incorrect username or password")
+    logger.info(f"Login attempt for user: {payload.username}")
+    try:
+        user = await get_user_by_username(payload.username)
+        if not user:
+            logger.warning(f"User not found: {payload.username}")
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Incorrect username or password",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+            
+        if not verify_password(payload.password, user["hashed_password"]):
+            logger.warning(f"Invalid password for user: {payload.username}")
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Incorrect username or password",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
 
-    # OTP validation removed; proceed with username/password only
-    access_token = create_access_token(data={"sub": payload.username}, expires_delta=timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES))
-    return {"access_token": access_token, "token_type": "bearer"}
+        access_token = create_access_token(
+            data={"sub": user["username"]},
+            expires_delta=timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+        )
+        logger.info(f"Login successful for user: {payload.username}")
+        return {"access_token": access_token, "token_type": "bearer"}
+        
+    except Exception as e:
+        logger.error(f"Login error for user {payload.username}: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="An error occurred during login"
+        )
 
 @app.post("/auth/forgot-password")
 async def forgot_password(req: ForgotPasswordRequest):

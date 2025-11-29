@@ -4,14 +4,15 @@ from typing import List, Dict, Optional
 from models import UserDB, RecordingDB, PracticeSessionDB, ProgressMetricsDB
 from datetime import datetime
 import logging
+import os
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# MongoDB connection URL
-MONGODB_URL = "mongodb://localhost:27017"
-DATABASE_NAME = "vocal_iq_db"
+# MongoDB connection URL - supports environment variables
+MONGODB_URL = os.getenv("MONGODB_URL", "mongodb://localhost:27017")
+DATABASE_NAME = os.getenv("DATABASE_NAME", "vocal_iq_db")
 
 try:
     # Create async MongoDB client

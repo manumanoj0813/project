@@ -70,6 +70,8 @@ An advanced platform that LEVERAGES artificial intelligence to analyze voice pat
 
 ## 🚀 Quick Start
 
+> **For deployment instructions, see [DEPLOYMENT.md](DEPLOYMENT.md) or [QUICK_START.md](QUICK_START.md)**
+
 ### Prerequisites
 - Node.js (v16 or higher)
 - Python (3.8 or higher)
@@ -589,6 +591,28 @@ python -m uvicorn main:app --reload
 ```bash
 cd frontend
 npm run dev
+```
+
+---
+
+## 📦 Deployment
+
+For detailed deployment instructions, see:
+- **[QUICK_START.md](QUICK_START.md)** - Fast setup guide
+- **[DEPLOYMENT.md](DEPLOYMENT.md)** - Comprehensive deployment guide with multiple options
+
+### Quick Docker Deployment
+```bash
+# Copy environment file
+cp env.example .env
+
+# Deploy with Docker Compose
+docker-compose up -d --build
+
+# Access the application
+# Frontend: http://localhost:5173
+# Backend: http://localhost:8000
+# API Docs: http://localhost:8000/docs
 ```
 
 ---
